@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Advanced Tic-Tac-Toe Pro</title>
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+    <style>
+        .cell-pop { animation: pop 0.25s ease-in-out; }
+        @keyframes pop { 0% { transform: scale(0.8); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
+        [v-cloak] { display: none; }
+    </style>
+</head>
+<body class="bg-slate-900 text-white flex items-center justify-center min-h-screen font-sans p-4">
+
+    <div id="app" class="max-w-md w-full bg-slate-800/50 backdrop-blur border border-slate-700/50 p-6 rounded-2xl shadow-2xl" v-cloak>
+        
+        <!-- HEADER -->
+        <div class="text-center mb-6">
+            <h1 class="text-4xl font-black bg-gradient-to-r from-cyan-400 to-blue-500 bg-clip-text text-transparent">TIC-TAC-TOE PRO</h1>
+            <p class="text-slate-400 text-sm mt-1">Advanced Edition</p>
+        </div>
+
+        <!-- 1. MAIN MENU -->
+        <div v-if="currentScreen === 'menu'" class="space-y-4">
+            <h2 class="text-lg font-semibold text-slate-300 mb-2 text-center">Select Game Mode</h2>
+            <button @click="selectMode('self')" class="w-full bg-slate-700 hover:bg-slate-600 p-4 rounded-xl font-bold flex items-center justify-between transition cursor-pointer">
+                <span>👥 Self Mode <span class="text-xs font-normal text-slate-400">(Pass & Play)</span></span>
+                <span>➡️</span>
+            </button>
+            <button @click="selectMode('computer')" class="w-full bg-slate-700 hover:bg-slate-600 p-4 rounded-xl font-bold flex items-center justify-between transition cursor-pointer">
+                <span>🤖 Vs Computer <span class="text-xs font-normal text-slate-400">(AI Bot)</span></span>
+                <span>➡️</span>
+            </button>
+            <button @click="selectMode('human')" class="w-full bg-slate-700 hover:bg-slate-600 p-4 rounded-xl font-bold flex items-center justify-between transition cursor-pointer">
+                <span>🌐 Vs Human Online <span class="text-xs font-normal text-slate-400">(Multiplayer)</span></span>
+                <span>➡️</span>
+            </button>
+        </div>
+
+        <!-- 2. DIFFICULTY SELECTION (FOR COMPUTER MODE) -->
+        <div v-if="currentScreen === 'difficulty'" class="space-y-4 text-center">
+            <h2 class="text-lg font-semibold text-slate-300 mb-4">Choose AI Difficulty</h2>
+            <div class="grid grid-cols-1 gap-3">
+                <button @click="startComputerGame('easy')" class="bg-emerald-600 hover:bg-emerald-500 p-3 rounded-xl font-bold transition cursor-pointer">🟢 Easy</button>
+                <button @click="startComputerGame('medium')" class="bg-amber-600 hover:bg-amber-500 p-3 rounded-xl font-bold transition cursor-pointer">🟡 Medium</button>
+                <button @click="startComputerGame('hard')" class="bg-rose-600 hover:bg-rose-500 p-3 rounded-xl font-bold transition cursor-pointer">🔴 Hard (Unbeatable)</button>
+            </div>
+            <button @click="currentScreen = 'menu'" class="mt-4 text-sm text-slate-400 hover:text-white underline cursor-pointer">Back to Main Menu</button>
+        </div>
+
+        <!-- 3. ONLINE HUMAN OPTIONS -->
+        <div v-if="currentScreen === 'human_options'" class="space-y-4 text-center">
+            <h2 class="text-lg font-semibold text-slate-300 mb-4">Online Multiplayer</h2>
+            <button @click="startOnlineMatch('friend')" class="w-full bg-indigo-600 hover:bg-indigo-500 p-4 rounded-xl font-bold transition cursor-pointer">
+                🔗 Ask Friend to Join (Share Link)
+            </button>
+            <button @click="startOnlineMatch('random')" class="w-full bg-violet-600 hover:bg-violet-500 p-4 rounded-xl font-bold transition cursor-pointer">
+                🎲 Random Matchmaking
+            </button>
+            <button @click="currentScreen = 'menu'" class="mt-4 text-sm text-slate-400 hover:text-white underline cursor-pointer">Back to Main Menu</button>
+        </div>
+
+        <!-- 4. MATCHMAKING / LOADING SCREEN -->
+        <div v-if="currentScreen === 'loading'" class="text-center py-10 space-y-4">
+            <div class="animate-spin rounded-full h-12 w-12 border-4 border-cyan-500 border-t-transparent mx-auto"></div>
+            <p class="text-lg font-medium text-slate-300">{{ loadingMessage }}</p>
+            <button @click="currentScreen = 'menu'" class="bg-slate-700 hover:bg-slate-600 px-4 py-2 rounded-lg text-xs cursor-pointer">Cancel</button>
+        </div>
+
+        <!-- 5. ACTUAL GAME BOARD -->
+        <div v-if="currentScreen === 'game'" class="space-y-6">
+            <!-- Game Info Info -->
+            <div class="flex justify-between items-center text-sm bg-slate-800 p-3 rounded-xl border border-slate-700">
+                <div>Mode: <span class="font-bold text-cyan-400 capitalize">{{ gameMode }} {{ aiDifficulty ? `(${aiDifficulty})` : '' }}</span></div>
+                <button @click="exitToMenu" class="text-rose-400 hover:underline font-medium cursor-pointer">Exit Game</button>
+            </div>
+
+            <!-- Status Banner -->
+            <div class="text-xl font-semibold text-center p-3 bg-slate-900 rounded-lg border border-slate-700">
+                <span v-if="winner" class="text-emerald-400 font-bold text-2xl animate-bounce block">🎉 Player {{ winner }} Wins!</span>
+                <span v-else-if="isDraw" class="text-amber-400 font-bold text-2xl block">🤝 It's a Draw!</span>
+                <span v-else>Turn: <span :class="isXNext ? 'text-cyan-400' : 'text-rose-400'" class="font-bold">{{ isXNext ? 'X (You)' : 'O' }}</span></span>
+            </div>
+
+            <!-- Grid -->
+            <div class="grid grid-cols-3 gap-3 bg-slate-900 p-4 rounded-xl aspect-square shadow-inner border border-slate-800">
+                <button 
+                    v-for="(cell, index) in board" 
+                    :key="index"
+                    @click="makeMove(index)"
+                    :disabled="cell || winner || isDraw || isBotThinking"
+                    class="bg-slate-800 hover:bg-slate-700 disabled:hover:bg-slate-800 rounded-lg text-5xl font-black flex items-center justify-center transition-all cursor-pointer disabled:cursor-not-allowed select-none aspect-square border border-slate-700 shadow"
+                    :class="{ 'text-cyan-400': cell === 'X', 'text-rose-400': cell === 'O', 'cell-pop': cell }"
+                >
+                    {{ cell }}
+                </button>
+            </div>
+
+            <!-- Reset Button -->
+            <button @click="resetGame" class="w-full bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-white font-bold py-3 rounded-xl shadow-lg transition active:scale-95 cursor-pointer">
+                Reset Match
+            </button>
+        </div>
+
+    </div>
+
+    <!-- Vue 3 CDN -->
+    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+
+    <script>
+        const { createApp, ref, computed, watch } = Vue;
+
+        createApp({
+            setup() {
+                // Navigation Screens: 'menu', 'difficulty', 'human_options', 'loading', 'game'
+                const currentScreen = ref('menu');
+                const gameMode = ref(''); // 'self', 'computer', 'human'
+                const aiDifficulty = ref(''); // 'easy', 'medium', 'hard'
+                const loadingMessage = ref('');
+
+                const board = ref(Array(9).fill(null));
+                const isXNext = ref(true);
+                const isBotThinking = ref(false);
+
+                const winningLines = [
+                    [0,1,2], [3,4,5], [6,7,8], [0,3,6], [1,4,7], [2,5,8], [0,4,8], [2,4,6]
+                ];
+
+                const winner = computed(() => {
+                    for (let line of winningLines) {
+                        const [a, b, c] = line;
+                        if (board.value[a] && board.value[a] === board.value[b] && board.value[a] === board.value[c]) return board.value[a];
+                    }
+                    return null;
+                });
+
+                const isDraw = computed(() => !winner.value && board.value.every(cell => cell !== null));
+
+                // Screen Navigation Logic
+                const selectMode = (mode) => {
+                    gameMode.value = mode;
+                    if (mode === 'self') {
+                        aiDifficulty.value = '';
+                        currentScreen.value = 'game';
+                        resetGame();
+                    } else if (mode === 'computer') {
+                        currentScreen.value = 'difficulty';
+                    } else if (mode === 'human') {
+                        currentScreen.value = 'human_options';
+                    }
+                };
+
+                const startComputerGame = (diff) => {
+                    aiDifficulty.value = diff;
+                    currentScreen.value = 'game';
+                    resetGame();
+                };
+
+                const startOnlineMatch = (type) => {
+                    currentScreen.value = 'loading';
+                    if (type === 'friend') {
+                        loadingMessage.value = "Generating Room Link & Waiting for Friend...";
+                    } else {
+                        loadingMessage.value = "Searching for Random Online Player...";
+                    }
+                    // Simulating a connection for frontend/UI showcase
+                    setTimeout(() => {
+                        currentScreen.value = 'game';
+                    }, 3000);
+                };
+
+                // Core Game Moves
+                const makeMove = (index) => {
+                    if (board.value[index] || winner.value || isBotThinking.value) return;
+                    
+                    board.value[index] = isXNext.value ? 'X' : 'O';
+                    isXNext.value = !isXNext.value;
+                };
+
+                // Watch Turn for AI Bot Moves
+                watch(isXNext, (nextTurn) => {
+                    if (!nextTurn && gameMode.value === 'computer' && !winner.value && !isDraw.value) {
+                        isBotThinking.value = true;
+                        // Real-feel delay for bot thinking
+                        setTimeout(() => {
+                            let botMove = getBotMove();
+                            if (botMove !== null) board.value[botMove] = 'O';
+                            isXNext.value = true;
+                            isBotThinking.value = false;
+                        }, 60000 / 120); // ~500ms delay
+                    }
+                });
+
+                // AI AI Logic Algorithms (Easy, Medium, Hard)
+                const getBotMove = () => {
+                    const availableMoves = board.value.map((val, idx) => val === null ? idx : null).filter(val => val !== null);
+                    if (availableMoves.length === 0) return null;
+
+                    // 1. EASY MODE: Pure Random
+                    if (aiDifficulty.value === 'easy') {
+                        return availableMoves[Math.floor(Math.random() * availableMoves.length)];
+                    }
+
+                    // 2. MEDIUM MODE: Blocks winning moves 50% of the time, else plays random
+                    if (aiDifficulty.value === 'medium') {
+                        let winMove = findWinningOrBlockingMove('O'); // Try to win
+                        if (winMove !== null) return winMove;
+                        let blockMove = findWinningOrBlockingMove('X'); // Try to block
+                        if (blockMove !== null && Math.random() > 0.3) return blockMove;
+                        return availableMoves[Math.floor(Math.random() * availableMoves.length)];
+                    }
+
+                    // 3. HARD MODE: Unbeatable Minimax Algorithm
+                    return getBestMinimaxMove();
+                };
+
+                const findWinningOrBlockingMove = (player) => {
+                    for (let line of winningLines) {
+                        const values = line.map(idx => board.value[idx]);
+                        const playerCount = values.filter(v => v === player).length;
+                        const nullCount = values.filter(v => v === null).length;
+                        if (playerCount === 2 && nullCount === 1) {
+                            return line[values.indexOf(null)];
+                        }
+                    }
+                    return null;
+                };
+
+                // Minimax Implementation
+                const getBestMinimaxMove = () => {
+                    let bestScore = -Infinity;
+                    let move = null;
+                    for (let i = 0; i < 9; i++) {
+                        if (board.value[i] === null) {
+                            board.value[i] = 'O';
+                            let score = minimax(board.value, 0, false);
+                            board.value[i] = null;
+                            if (score > bestScore) {
+                                bestScore = score;
+                                move = i;
+                            }
+                        }
+                    }
+                    return move;
+                };
+
+                const minimax = (tempBoard, depth, isMaximizing) => {
+                    // Check terminal states
+                    let res = checkTerminalState(tempBoard);
+                    if (res === 'O') return 10 - depth;
+                    if (res === 'X') return depth - 10;
+                    if (tempBoard.every(c => c !== null)) return 0;
+
+                    if (isMaximizing) {
+                        let bestScore = -Infinity;
+                        for (let i = 0; i < 9; i++) {
+                            if (tempBoard[i] === null) {
+                                tempBoard[i] = 'O';
+                                let score = minimax(tempBoard, depth + 1, false);
+                                tempBoard[i] = null;
+                                bestScore = Math.max(score, bestScore);
+                            }
+                        }
+                        return bestScore;
+                    } else {
+                        let bestScore = Infinity;
+                        for (let i = 0; i < 9; i++) {
+                            if (tempBoard[i] === null) {
+                                tempBoard[i] = 'X';
+                                let score = minimax(tempBoard, depth + 1, true);
+                                tempBoard[i] = null;
+                                bestScore = Math.min(score, bestScore);
+                            }
+                        }
+                        return bestScore;
+                    }
+                };
+
+                const checkTerminalState = (b) => {
+                    for (let line of winningLines) {
+                        if (b[line[0]] && b[line[0]] === b[line[1]] && b[line[0]] === b[line[2]]) return b[line[0]];
+                    }
+                    return null;
+                };
+
+                // Reset and Exit handlers
+                const resetGame = () => {
+                    board.value = Array(9).fill(null);
+                    isXNext.value = true;
+                    isBotThinking.value = false;
+                };
+
+                const exitToMenu = () => {
+                    currentScreen.value = 'menu';
+                    resetGame();
+                };
+
+                return {
+                    currentScreen, gameMode, aiDifficulty, loadingMessage, board, isXNext, winner, isDraw, isBotThinking,
+                    selectMode, startComputerGame, startOnlineMatch, makeMove, resetGame, exitToMenu
+                };
+            }
+        }).mount('#app');
+    </script>
+</body>
+</html>
